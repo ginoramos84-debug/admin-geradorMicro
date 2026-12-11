@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gerador de Chaves — Admin MicroCrédito</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0f172a;
+      color: #e2e8f0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; color: #f8fafc; }
+    p.sub { margin: 0 0 20px; font-size: 13px; color: #94a3b8; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 14px;
+    }
+    button {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-copy { background: #16a34a; color: #fff; margin-top: 10px; }
+    .btn-copy:hover { background: #15803d; }
+    .resultado-box {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid #334155;
+    }
+    .chave-texto {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 15px;
+      color: #4ade80;
+      word-break: break-all;
+      user-select: all;
+      margin-top: 6px;
+    }
+    .msg-erro { color: #f87171; font-size: 13px; margin-top: 10px; }
+    .historico { margin-top: 20px; border-top: 1px solid #334155; padding-top: 14px; }
+    .historico h2 { font-size: 13px; color: #94a3b8; margin: 0 0 10px; text-transform: uppercase; }
+    .hist-item {
+      font-size: 12px;
+      padding: 8px;
+      border-radius: 6px;
+      background: #0f172a;
+      margin-bottom: 8px;
+      border: 1px solid #1e293b;
+    }
+    .hist-item code { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Painel Admin — Gerar Chave</h1>
+    <p class="sub">Geração remota de chave de acesso (230 MT / 30 dias).</p>
+
+    <form id="form-gerar">
+      <div class="field">
+        <label for="api-url">URL Base do Backend (API)</label>
+        <input type="url" id="api-url" placeholder="https://seu-servidor.onrender.com" required />
+      </div>
+
+      <div class="field">
+        <label for="admin-senha">Senha de Administrador *</label>
+        <input type="password" id="admin-senha" placeholder="••••••••" required />
+      </div>
+
+      <div class="field">
+        <label for="instancia-id">ID da Microcrédito *</label>
+        <input type="text" id="instancia-id" placeholder="Ex: MC-D94CF70B" required />
+      </div>
+
+      <div class="field">
+        <label for="ciclo-dias">Ciclo / Dias de Acesso</label>
+        <select id="ciclo-dias">
+          <option value="30" selected>30 dias (Mensalidade — 230 MT)</option>
+          <option value="60">60 dias (2 ciclos)</option>
+          <option value="90">90 dias (3 ciclos)</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn-primary">Gerar Chave de Acesso</button>
+    </form>
+
+    <div id="erro-box" class="msg-erro"></div>
+
+    <div id="resultado-box" class="resultado-box" style="display:none;">
+      <div style="font-size:12px; color:#94a3b8;">Chave Gerada:</div>
+      <div id="chave-gerada" class="chave-texto"></div>
+      <button type="button" id="btn-copiar" class="btn-copy">Copiar Chave</button>
+    </div>
+
+    <div class="historico">
+      <h2>Últimas Chaves Geradas (este navegador)</h2>
+      <div id="lista-historico"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_URL_KEY = 'mc_admin_api_url';
+    const STORAGE_HIST_KEY = 'mc_admin_chaves_hist';
+
+    const inputUrl = document.getElementById('api-url');
+    const savedUrl = localStorage.getItem(STORAGE_URL_KEY);
+    if (savedUrl) inputUrl.value = savedUrl;
+
+    function renderHistorico() {
+      const box = document.getElementById('lista-historico');
+      const items = JSON.parse(localStorage.getItem(STORAGE_HIST_KEY) || '[]');
+      if (!items.length) {
+        box.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhuma chave registada ainda.</div>';
+        return;
+      }
+      box.innerHTML = items.map(it => `
+        <div class="hist-item">
+          <div><strong>${it.instanciaId}</strong> (${it.ciclo} dias) — <span style="color:#94a3b8;">${it.data}</span></div>
+          <div><code>${it.chave}</code></div>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('form-gerar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const erroBox = document.getElementById('erro-box');
+      const resBox = document.getElementById('resultado-box');
+      erroBox.textContent = '';
+      resBox.style.display = 'none';
+
+      const baseUrl = inputUrl.value.trim().replace(/\/+$/, '');
+      const adminSenha = document.getElementById('admin-senha').value;
+      const instanciaId = document.getElementById('instancia-id').value.trim().toUpperCase();
+      const ciclo = Number(document.getElementById('ciclo-dias').value) || 30;
+
+      localStorage.setItem(STORAGE_URL_KEY, baseUrl);
+
+      try {
+        const resp = await fetch(`${baseUrl}/api/admin/gerar-chave`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adminSenha, instanciaId, ciclo })
+        });
+        const data = await resp.json();
+
+        if (!resp.ok || !data.chave) {
+          erroBox.textContent = data.erro || 'Não foi possível gerar a chave.';
+          return;
+        }
+
+        document.getElementById('chave-gerada').textContent = data.chave;
+        resBox.style.display = 'block';
+
+        const hist = JSON.parse(localStorage.getItem(STORAGE_HIST_KEY) || '[]');
+        hist.unshift({
+          instanciaId,
+          ciclo,
+          chave: data.chave,
+          data: new Date().toLocaleString('pt-PT')
+        });
+        localStorage.setItem(STORAGE_HIST_KEY, JSON.stringify(hist.slice(0, 15)));
+        renderHistorico();
+      } catch (err) {
+        erroBox.textContent = 'Erro de rede ao contactar o servidor.';
+      }
+    });
+
+    document.getElementById('btn-copiar').addEventListener('click', async () => {
+      const chave = document.getElementById('chave-gerada').textContent.trim();
+      if (!chave) return;
+      await navigator.clipboard.writeText(chave);
+      const btn = document.getElementById('btn-copiar');
+      const orig = btn.textContent;
+      btn.textContent = 'Copiada!';
+      setTimeout(() => { btn.textContent = orig; }, 1500);
+    });
+
+    renderHistorico();
+  </script>
+</body>
+</html>

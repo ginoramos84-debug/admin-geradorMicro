@@ -18,7 +18,7 @@
     }
     .card {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       background: #0d1622;
       border: 1px solid #1e2d3d;
       border-radius: 14px;
@@ -52,8 +52,13 @@
       border-radius: 4px;
       font-size: 12px;
     }
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 110px;
+      gap: 12px;
+    }
     .field {
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     label {
       display: block;
@@ -104,7 +109,7 @@
       min-height: 18px;
     }
     .resultado {
-      margin-top: 16px;
+      margin-top: 14px;
       padding: 14px;
       border-radius: 10px;
       background: #080f18;
@@ -137,6 +142,74 @@
     .btn-copiar:hover {
       background: rgba(45, 212, 191, 0.12);
     }
+    .historico {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid #1e2d3d;
+    }
+    .historico-topo {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .historico h2 {
+      margin: 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+    }
+    .btn-limpar {
+      background: transparent;
+      border: none;
+      color: #64748b;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+    .btn-limpar:hover {
+      color: #f87171;
+    }
+    .hist-item {
+      background: #080f18;
+      border: 1px solid #172433;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .hist-meta {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .hist-meta strong {
+      color: #e2e8f0;
+    }
+    .hist-chave {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      color: #2dd4bf;
+      word-break: break-all;
+      margin-top: 3px;
+    }
+    .btn-mini {
+      background: #0d1622;
+      border: 1px solid #243447;
+      color: #cbd5e1;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-mini:hover {
+      border-color: #2dd4bf;
+      color: #2dd4bf;
+    }
   </style>
 </head>
 <body>
@@ -146,15 +219,28 @@
     <p class="sub">Gera chaves compatíveis com <code>validarChaveLicenca</code> (230 MT / 30 dias).</p>
 
     <form id="form-chave">
-      <div class="field">
-        <label for="id-unico">ID da Microcrédito *</label>
-        <input
-          type="text"
-          id="id-unico"
-          placeholder="EX: MC-D94CF70B"
-          autocomplete="off"
-          required
-        />
+      <div class="row-2">
+        <div class="field">
+          <label for="id-unico">ID da Microcrédito *</label>
+          <input
+            type="text"
+            id="id-unico"
+            placeholder="EX: MC-D94CF70B"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <div class="field">
+          <label for="ciclo-num">Ciclo *</label>
+          <input
+            type="number"
+            id="ciclo-num"
+            min="1"
+            max="120"
+            value="1"
+            required
+          />
+        </div>
       </div>
 
       <button type="submit" class="btn-gerar">Gerar Chave de Licença</button>
@@ -169,6 +255,14 @@
       <div id="chave-saida" class="chave-box"></div>
       <button type="button" id="btn-copiar" class="btn-copiar">Copiar Chave</button>
     </div>
+
+    <div class="historico">
+      <div class="historico-topo">
+        <h2>Histórico Recente</h2>
+        <button type="button" id="btn-limpar-hist" class="btn-limpar">Limpar</button>
+      </div>
+      <div id="lista-historico"></div>
+    </div>
   </div>
 
   <script>
@@ -176,6 +270,7 @@
     const DIAS_CICLO = 30;
     const MENSALIDADE_MT = 230;
     const STORAGE_CICLOS_KEY = 'mc_gerador_ciclos_v2';
+    const STORAGE_HIST_KEY = 'mc_gerador_historico_v2';
 
     async function hmacSha256Hex(segredo, mensagem) {
       const enc = new TextEncoder();
@@ -201,13 +296,56 @@
       return `LIC-${idLimpo}-C${cicloNumero}-${hmac.slice(0, 4)}-${hmac.slice(4, 8)}-${hmac.slice(8, 12)}`;
     }
 
-    function obterProximoCiclo(idUpper) {
-      const mapa = JSON.parse(localStorage.getItem(STORAGE_CICLOS_KEY) || '{}');
-      const proximo = (Number(mapa[idUpper]) || 0) + 1;
-      mapa[idUpper] = proximo;
-      localStorage.setItem(STORAGE_CICLOS_KEY, JSON.stringify(mapa));
-      return proximo;
+    function obterCiclosMap() {
+      return JSON.parse(localStorage.getItem(STORAGE_CICLOS_KEY) || '{}');
     }
+
+    function guardarCicloUsado(idUpper, ciclo) {
+      const mapa = obterCiclosMap();
+      mapa[idUpper] = Math.max(Number(mapa[idUpper]) || 0, Number(ciclo));
+      localStorage.setItem(STORAGE_CICLOS_KEY, JSON.stringify(mapa));
+    }
+
+    function sugerirCicloParaId(idUpper) {
+      const mapa = obterCiclosMap();
+      return (Number(mapa[idUpper]) || 0) + 1;
+    }
+
+    function renderHistorico() {
+      const box = document.getElementById('lista-historico');
+      const items = JSON.parse(localStorage.getItem(STORAGE_HIST_KEY) || '[]');
+      if (!items.length) {
+        box.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhuma chave gerada ainda.</div>';
+        return;
+      }
+      box.innerHTML = items.map((it, idx) => `
+        <div class="hist-item">
+          <div>
+            <div class="hist-meta"><strong>${it.id}</strong> · Ciclo #${it.ciclo} · ${it.data}</div>
+            <div class="hist-chave">${it.chave}</div>
+          </div>
+          <button type="button" class="btn-mini" data-idx="${idx}">Copiar</button>
+        </div>
+      `).join('');
+
+      box.querySelectorAll('.btn-mini').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const item = items[Number(btn.dataset.idx)];
+          if (!item) return;
+          await navigator.clipboard.writeText(item.chave);
+          const orig = btn.textContent;
+          btn.textContent = 'OK';
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+        });
+      });
+    }
+
+    document.getElementById('id-unico').addEventListener('input', (e) => {
+      const val = e.target.value.trim().toUpperCase();
+      if (/^MC-[A-Z0-9]{4,}$/.test(val)) {
+        document.getElementById('ciclo-num').value = sugerirCicloParaId(val);
+      }
+    });
 
     document.getElementById('form-chave').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -221,18 +359,31 @@
       resBox.classList.remove('visivel');
 
       const idUnico = document.getElementById('id-unico').value.trim().toUpperCase();
+      const ciclo = Math.min(120, Math.max(1, Number(document.getElementById('ciclo-num').value) || 1));
+
       if (!/^MC-[A-Z0-9]{4,}$/.test(idUnico)) {
         erroEl.textContent = 'Introduza um ID válido no formato MC-... (ex.: MC-D94CF70B).';
         return;
       }
 
-      const ciclo = obterProximoCiclo(idUnico);
       const chave = await gerarChaveCompativel(idUnico, ciclo);
+      guardarCicloUsado(idUnico, ciclo);
+      document.getElementById('ciclo-num').value = ciclo + 1;
 
       labelIdEl.textContent = idUnico;
       labelCicloEl.textContent = `Ciclo #${ciclo}`;
       saidaEl.textContent = chave;
       resBox.classList.add('visivel');
+
+      const hist = JSON.parse(localStorage.getItem(STORAGE_HIST_KEY) || '[]');
+      hist.unshift({
+        id: idUnico,
+        ciclo,
+        chave,
+        data: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+      });
+      localStorage.setItem(STORAGE_HIST_KEY, JSON.stringify(hist.slice(0, 10)));
+      renderHistorico();
     });
 
     document.getElementById('btn-copiar').addEventListener('click', async () => {
@@ -244,6 +395,13 @@
       btn.textContent = 'Copiada!';
       setTimeout(() => { btn.textContent = anterior; }, 1400);
     });
+
+    document.getElementById('btn-limpar-hist').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_HIST_KEY);
+      renderHistorico();
+    });
+
+    renderHistorico();
   </script>
 </body>
 </html>

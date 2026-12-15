@@ -143,7 +143,7 @@
   <div class="card">
     <div class="eyebrow">Administração Interna</div>
     <h1>Gerador de Chaves (+30 Dias)</h1>
-    <p class="sub">Gera chaves de 30 dias (230 MT) a partir do <code>ID</code> da microcrédito.</p>
+    <p class="sub">Gera chaves compatíveis com <code>validarChaveLicenca</code> (230 MT / 30 dias).</p>
 
     <form id="form-chave">
       <div class="field">
@@ -163,33 +163,51 @@
     <div id="msg-erro" class="erro"></div>
 
     <div id="box-resultado" class="resultado">
-      <div style="font-size: 12px; color: #94a3b8;">Chave gerada para <strong id="label-id"></strong>:</div>
+      <div style="font-size: 12px; color: #94a3b8;">
+        Chave gerada para <strong id="label-id"></strong> (<span id="label-ciclo"></span>):
+      </div>
       <div id="chave-saida" class="chave-box"></div>
       <button type="button" id="btn-copiar" class="btn-copiar">Copiar Chave</button>
     </div>
   </div>
 
   <script>
-    // IMPORTANTE: Usa o mesmo segredo que está no teu services/authLicenseService.js
-    const SEGREDO_MESTRE = 'MC_MOZ_2026_SEGREDO';
-    const DIAS_PADRAO = 30;
+    // Mesmo segredo e parâmetros do services/authLicenseService.js
+    const SEGREDO_MESTRE = 'MC_PRO_30_SEGREDO_PRIVADO_2026_MZN';
+    const DIAS_CICLO = 30;
+    const MENSALIDADE_MT = 230.0;
+    const STORAGE_CICLOS_KEY = 'mc_gerador_ciclos_por_id';
 
-    // Algoritmo SHA-256 leve e determinístico no navegador
-    async function sha256Hex(texto) {
-      const encoder = new TextEncoder();
-      const data = encoder.encode(texto);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    async function hmacSha256Hex(segredo, mensagem) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        'raw',
+        enc.encode(segredo),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign']
+      );
+      const sig = await crypto.subtle.sign('HMAC', key, enc.encode(mensagem));
+      return Array.from(new Uint8Array(sig))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('')
+        .toUpperCase();
     }
 
-    async function gerarChavePorId(instanciaId, dias = DIAS_PADRAO) {
-      const idLimpo = String(instanciaId || '').trim().toUpperCase();
-      const base = `${idLimpo}:${dias}:${SEGREDO_MESTRE}`;
-      const digest = await sha256Hex(base);
-      const parteHash = digest.slice(0, 12);
-      const idSemTraco = idLimpo.replace(/[^A-Z0-9]/g, '');
-      return `LIC-${idSemTraco}-D${dias}-${parteHash}`;
+    async function gerarChaveCompativel(instanciaId, cicloNumero = 1) {
+      const idUpper = String(instanciaId || '').trim().toUpperCase();
+      const base = `${idUpper}|CICLO:${Number(cicloNumero)}|DIAS:${DIAS_CICLO}|MT:${MENSALIDADE_MT}`;
+      const hmac = (await hmacSha256Hex(SEGREDO_MESTRE, base)).slice(0, 12);
+      const idLimpo = idUpper.replace(/[^A-Z0-9]/g, '');
+      return `LIC-${idLimpo}-C${cicloNumero}-${hmac.slice(0, 4)}-${hmac.slice(4, 8)}-${hmac.slice(8, 12)}`;
+    }
+
+    function obterProximoCiclo(idUpper) {
+      const mapa = JSON.parse(localStorage.getItem(STORAGE_CICLOS_KEY) || '{}');
+      const proximo = (Number(mapa[idUpper]) || 0) + 1;
+      mapa[idUpper] = proximo;
+      localStorage.setItem(STORAGE_CICLOS_KEY, JSON.stringify(mapa));
+      return proximo;
     }
 
     document.getElementById('form-chave').addEventListener('submit', async (e) => {
@@ -198,6 +216,7 @@
       const resBox = document.getElementById('box-resultado');
       const saidaEl = document.getElementById('chave-saida');
       const labelIdEl = document.getElementById('label-id');
+      const labelCicloEl = document.getElementById('label-ciclo');
 
       erroEl.textContent = '';
       resBox.classList.remove('visivel');
@@ -208,8 +227,11 @@
         return;
       }
 
-      const chave = await gerarChavePorId(idUnico, DIAS_PADRAO);
+      const ciclo = obterProximoCiclo(idUnico);
+      const chave = await gerarChaveCompativel(idUnico, ciclo);
+
       labelIdEl.textContent = idUnico;
+      labelCicloEl.textContent = `Ciclo #${ciclo}`;
       saidaEl.textContent = chave;
       resBox.classList.add('visivel');
     });

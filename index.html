@@ -172,11 +172,10 @@
   </div>
 
   <script>
-    // Mesmo segredo e parâmetros do services/authLicenseService.js
     const SEGREDO_MESTRE = 'MC_PRO_30_SEGREDO_PRIVADO_2026_MZN';
     const DIAS_CICLO = 30;
-    const MENSALIDADE_MT = 230.0;
-    const STORAGE_CICLOS_KEY = 'mc_gerador_ciclos_por_id';
+    const MENSALIDADE_MT = 230;
+    const STORAGE_CICLOS_KEY = 'mc_gerador_ciclos_v2';
 
     async function hmacSha256Hex(segredo, mensagem) {
       const enc = new TextEncoder();
